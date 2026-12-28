@@ -1,0 +1,51 @@
+name: Build, Test & Publish iDOShot Release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run full regression test suite
+        run: |
+          chmod +x scripts/test.sh
+          ./scripts/test.sh
+
+      - name: Build Universal Release .app, .dmg and .zip
+        run: |
+          chmod +x scripts/build-dmg.sh
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="1.3.1"
+          fi
+          PUBLIC_RELEASE=1 VERSION="${VERSION}" ./scripts/build-dmg.sh --universal
+          ditto -c -k --keepParent dist/iDOShot.app "dist/iDOShot-${VERSION}-universal.zip"
+
+      - name: Upload CI build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: iDOShot-macOS
+          path: |
+            dist/*.dmg
+            dist/*.zip
+
+      - name: Publish GitHub Release on version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/*.dmg
+            dist/*.zip
